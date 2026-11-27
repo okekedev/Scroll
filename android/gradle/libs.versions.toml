@@ -9,6 +9,7 @@ navigation = "2.10.2"
 composeBom = "2026.08.00"
 materialIcons = "1.7.8"
 coroutines = "1.11.0"
+playReview = "2.0.2"
 junit = "4.13.2"
 orgJson = "20260814"
 
@@ -28,6 +29,7 @@ androidx-compose-foundation = { group = "androidx.compose.foundation", name = "f
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 androidx-compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended", version.ref = "materialIcons" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
+play-review-ktx = { group = "com.google.android.play", name = "review-ktx", version.ref = "playReview" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 # Unit tests only: the JVM has no org.json (on a device it comes from the framework).
 org-json = { group = "org.json", name = "json", version.ref = "orgJson" }

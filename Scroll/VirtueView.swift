@@ -163,7 +163,9 @@ struct VirtueView: View {
     }
 
     private func saveVerse(_ verse: BibleVerse) {
+        let isNew = !savedVersesModel.savedVerses.contains(where: { $0.id == verse.id })
         savedVersesModel.saveVerse(verse)
+        if isNew { ReviewHelper.trackSuccessMoment() }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         toastMessage = "Verse Saved"
     }

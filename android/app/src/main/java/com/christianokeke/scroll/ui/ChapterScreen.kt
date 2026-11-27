@@ -1,5 +1,7 @@
 package com.christianokeke.scroll.ui
 
+import android.os.SystemClock
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,6 +67,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.christianokeke.scroll.ReviewHelper
 import com.christianokeke.scroll.data.BibleBooks
 import com.christianokeke.scroll.data.BibleTranslations
 import com.christianokeke.scroll.data.BollsClient
@@ -73,9 +77,11 @@ import com.christianokeke.scroll.data.VerseShare
 import com.christianokeke.scroll.ui.theme.ScrollTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -174,6 +180,7 @@ fun ChapterScreen(viewModel: ChapterViewModel, store: SavedStore, onBack: () -> 
     val toast = rememberToastState()
     val listState = rememberLazyListState()
     val context = LocalContext.current
+    val activity = LocalActivity.current
     val haptics = LocalHapticFeedback.current
 
     ResetScrollOnChange(listState, state.book to state.chapter)
@@ -191,6 +198,20 @@ fun ChapterScreen(viewModel: ChapterViewModel, store: SavedStore, onBack: () -> 
         }
     }
 
+    // Reaching the last verse counts as reading the chapter once it has been open
+    // for a while; leaving or changing chapter first cancels this.
+    val finishedChapters = remember { HashSet<String>() }
+    LaunchedEffect(state.translation, state.book, state.chapter, state.verses) {
+        val last = state.verses.lastOrNull() ?: return@LaunchedEffect
+        val key = "${state.translation}/${state.book}/${state.chapter}"
+        if (key in finishedChapters) return@LaunchedEffect
+        val openedAt = SystemClock.elapsedRealtime()
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.key == last.id }.first { it }
+        delay(ReviewHelper.MIN_READING_MS - (SystemClock.elapsedRealtime() - openedAt))
+        finishedChapters += key
+        ReviewHelper.trackSuccessMoment(activity)
+    }
+
     fun shareTextFor(verse: ChapterVerse) =
         VerseShare.text(verse.text, state.book, state.chapter, verse.verse, state.translation)
 
@@ -203,7 +224,9 @@ fun ChapterScreen(viewModel: ChapterViewModel, store: SavedStore, onBack: () -> 
                 onBack = onBack,
                 onToggleSaved = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    val wasSaved = store.isChapterSaved(state.translation, state.book, state.chapter)
                     store.toggleChapter(state.translation, state.book, state.chapter)
+                    if (!wasSaved) ReviewHelper.trackSuccessMoment(activity)
                 },
                 onRefresh = viewModel::refresh,
                 onPrevious = viewModel::goPrevious,

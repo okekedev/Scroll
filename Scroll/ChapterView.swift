@@ -13,6 +13,9 @@ struct ChapterView: View {
     @State private var isLoading = true
     @State private var toastMessage: String? = nil
     @State private var didScrollToTarget = false
+    @State private var chapterLoadedAt = Date()
+    @State private var reachedEndOf: String? = nil
+    @State private var finishedChapters: Set<String> = []
 
     init(verse: BibleVerse) {
         self.initialTranslation = BibleTranslations.resolve(verse.translation)
@@ -74,6 +77,24 @@ struct ChapterView: View {
         .onAppear {
             fetchChapterVerses()
         }
+        .task(id: reachedEndOf) {
+            await countChapterAsRead()
+        }
+    }
+
+    private var chapterKey: String {
+        "\(initialTranslation)/\(currentBook)/\(currentChapter)"
+    }
+
+    /// Reaching the last verse counts as reading the chapter once it has been
+    /// open for a while; leaving or changing chapter first cancels this.
+    private func countChapterAsRead() async {
+        guard let key = reachedEndOf, !finishedChapters.contains(key) else { return }
+        let wait = ReviewHelper.minimumReadingTime - Date().timeIntervalSince(chapterLoadedAt)
+        if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+        guard !Task.isCancelled, key == chapterKey, key == reachedEndOf else { return }
+        finishedChapters.insert(key)
+        ReviewHelper.trackSuccessMoment()
     }
 
     private var chapterTitle: String {
@@ -160,6 +181,9 @@ struct ChapterView: View {
                         .fill(isSelectedVerse ? Theme.Colors.accentMedium : Color.clear)
                 )
                 .contentShape(Rectangle())
+                .onAppear {
+                    if chapterVerse.id == chapterVerses.last?.id { reachedEndOf = chapterKey }
+                }
                 .contextMenu {
                     ShareLink(item: shareText(for: chapterVerse)) {
                         Label("Share Verse", systemImage: "square.and.arrow.up")
@@ -188,15 +212,19 @@ struct ChapterView: View {
     private func fetchChapterVerses(showLoading: Bool = true) {
         if showLoading { isLoading = true }
         chapterVerses = []
+        reachedEndOf = nil
         BollsClient.fetchChapter(translation: initialTranslation, book: currentBook, chapter: currentChapter) { verses in
             isLoading = false
             self.chapterVerses = verses
+            self.chapterLoadedAt = Date()
         }
     }
 
     private func toggleSaved() {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let wasSaved = isChapterSaved
         savedChaptersModel.toggle(translation: initialTranslation, book: currentBook, chapter: currentChapter)
+        if !wasSaved { ReviewHelper.trackSuccessMoment() }
     }
 
     private func goPrevious() {

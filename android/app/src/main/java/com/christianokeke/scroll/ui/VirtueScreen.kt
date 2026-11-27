@@ -1,5 +1,6 @@
 package com.christianokeke.scroll.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -44,6 +45,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.christianokeke.scroll.ReviewHelper
 import com.christianokeke.scroll.data.BibleTranslations
 import com.christianokeke.scroll.data.BibleVerse
 import com.christianokeke.scroll.data.BollsClient
@@ -179,6 +181,7 @@ fun VirtueScreen(
     val toast = rememberToastState()
     val listState = rememberLazyListState()
     val context = LocalContext.current
+    val activity = LocalActivity.current
     val haptics = LocalHapticFeedback.current
 
     LaunchedEffect(viewModel) {
@@ -206,7 +209,9 @@ fun VirtueScreen(
                             onShare = { shareText(context, VerseShare.text(verse)) },
                             onAction = {
                                 // Matches iOS: saving twice is a no-op, the toast still confirms it.
+                                val isNew = !store.isVerseSaved(verse.id)
                                 store.saveVerse(verse)
+                                if (isNew) ReviewHelper.trackSuccessMoment(activity)
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 toast.show("Verse Saved")
                             },
